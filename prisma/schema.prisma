@@ -1,0 +1,75 @@
+// This is your Prisma schema file
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Member {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  createdAt DateTime @default(now())
+
+  eventRegistrations EventRegistration[]
+  tastingNotes       TastingNote[]
+}
+
+model Event {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  region      String
+  date        DateTime
+  location    String?
+  createdAt   DateTime @default(now())
+
+  wines               Wine[]
+  eventRegistrations  EventRegistration[]
+}
+
+model Wine {
+  id          String  @id @default(cuid())
+  name        String
+  winery      String?
+  vintage     String?
+  varietal    String?
+  description String?
+
+  eventId     String
+  event       Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  tastingNotes TastingNote[]
+}
+
+model EventRegistration {
+  id        String   @id @default(cuid())
+  memberId  String
+  eventId   String
+  createdAt DateTime @default(now())
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  event  Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, eventId])
+}
+
+model TastingNote {
+  id        String   @id @default(cuid())
+  notes     String
+  rating    Int?     // Rating out of 5 or 10
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberId  String
+  wineId    String
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  wine   Wine   @relation(fields: [wineId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, wineId])
+}
