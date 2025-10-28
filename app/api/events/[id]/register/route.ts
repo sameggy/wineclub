@@ -1,33 +1,37 @@
 import { NextResponse } from 'next/server';
-import db, { generateId } from '@/lib/db';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
+import { sql } from '@vercel/postgres';
+import { generateId } from '@/lib/db-postgres';
 
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id: eventId } = await params;
-    const { memberId } = await request.json();
-
-    if (!memberId) {
-      return NextResponse.json({ error: 'Member ID is required' }, { status: 400 });
+    const session = await getServerSession(authOptions);
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Check if already registered
-    const existing = db.prepare(`
-      SELECT * FROM event_registrations WHERE member_id = ? AND event_id = ?
-    `).get(memberId, eventId);
+    const { id: eventId } = await params;
+    const memberId = session.user.id;
 
-    if (existing) {
+    // Check if already registered
+    const existing = await sql`
+      SELECT * FROM event_registrations WHERE member_id = ${memberId} AND event_id = ${eventId}
+    `;
+
+    if (existing.rows.length > 0) {
       return NextResponse.json({ error: 'Already registered for this event' }, { status: 400 });
     }
 
     // Register for event
     const registrationId = generateId();
-    db.prepare(`
+    await sql`
       INSERT INTO event_registrations (id, member_id, event_id)
-      VALUES (?, ?, ?)
-    `).run(registrationId, memberId, eventId);
+      VALUES (${registrationId}, ${memberId}, ${eventId})
+    `;
 
     return NextResponse.json({ success: true, id: registrationId });
   } catch (error) {
@@ -41,18 +45,18 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id: eventId } = await params;
-    const { searchParams } = new URL(request.url);
-    const memberId = searchParams.get('memberId');
-
-    if (!memberId) {
-      return NextResponse.json({ error: 'Member ID is required' }, { status: 400 });
+    const session = await getServerSession(authOptions);
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    const { id: eventId } = await params;
+    const memberId = session.user.id;
+
     // Unregister from event
-    db.prepare(`
-      DELETE FROM event_registrations WHERE member_id = ? AND event_id = ?
-    `).run(memberId, eventId);
+    await sql`
+      DELETE FROM event_registrations WHERE member_id = ${memberId} AND event_id = ${eventId}
+    `;
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -1,31 +1,73 @@
 # Wine Tasting Club Community Portal
 
-A community portal for wine tasting club members to discover events, register for tastings, and share their wine tasting experiences.
+A production-ready community portal for wine tasting club members to discover events, register for tastings, and share their wine tasting experiences.
 
 ## Features
 
+- **User Authentication**: Secure login and signup with hashed passwords
 - **Event Dashboard**: View all upcoming and past wine tasting events
 - **Event Details**: See detailed information about each tasting session including region, date, and location
 - **Wine Catalog**: Browse 5 curated wines per event with detailed information
-- **Registration**: Join or leave upcoming tasting events
-- **Tasting Notes**: Record your personal tasting notes and ratings for each wine
+- **Event Registration**: Join or leave upcoming tasting events
+- **Private Tasting Notes**: Record your personal tasting notes and ratings for each wine (only you can see your notes)
 - **Regional Focus**: Each event focuses on wines from a specific region (Bordeaux, Tuscany, Napa Valley, etc.)
+- **Persistent Data**: All data stored in Vercel Postgres (cloud database)
 
 ## Tech Stack
 
 - **Framework**: Next.js 15 with App Router
 - **Language**: TypeScript
 - **Styling**: Tailwind CSS
-- **Database**: SQLite with better-sqlite3
+- **Database**: Vercel Postgres (PostgreSQL)
+- **Authentication**: NextAuth.js
 - **UI**: React with Server and Client Components
 
-## Getting Started
+## Deployment to Vercel (Recommended)
+
+### 1. Fork and Connect Repository
+- Push your code to GitHub
+- Go to [vercel.com](https://vercel.com) and sign in
+- Click "Add New..." → "Project"
+- Import your GitHub repository
+
+### 2. Set Up Vercel Postgres
+- In your Vercel project dashboard, go to the "Storage" tab
+- Click "Create Database" → Select "Postgres"
+- Click "Create" (this will automatically set all POSTGRES_* environment variables)
+
+### 3. Add Environment Variables
+In your Vercel project settings, add these environment variables:
+
+```bash
+# NextAuth Secret (generate with: openssl rand -base64 32)
+NEXTAUTH_SECRET=your-random-secret-key-here
+
+# NextAuth URL (automatically set by Vercel, but you can override)
+NEXTAUTH_URL=https://your-project-name.vercel.app
+```
+
+### 4. Seed the Database
+After deployment, run the seed script:
+- Go to your Vercel project dashboard
+- Navigate to "Settings" → "Functions"
+- Or use Vercel CLI: `vercel env pull` then `npx tsx lib/seed-postgres.ts`
+- Alternatively, create a one-time API route to seed data
+
+### 5. Access Your App
+- Visit your deployed URL
+- Sign in with demo credentials:
+  - Email: `john@wineclub.com` or `sarah@wineclub.com`
+  - Password: `password123`
+- Or create a new account!
+
+## Local Development
 
 ### Prerequisites
 
 - Node.js 18+ and npm
+- A Vercel account (for Postgres database)
 
-### Installation
+### Setup
 
 1. Clone the repository:
 ```bash
@@ -35,20 +77,42 @@ cd wineclub
 
 2. Install dependencies:
 ```bash
-npm install
+npm install --legacy-peer-deps
 ```
 
-3. Seed the database with sample data:
+3. Set up Vercel Postgres locally:
 ```bash
-npx tsx lib/seed.ts
+# Install Vercel CLI
+npm i -g vercel
+
+# Link to your Vercel project
+vercel link
+
+# Pull environment variables (includes database credentials)
+vercel env pull .env.local
 ```
 
-4. Run the development server:
+4. Add NextAuth secret to `.env.local`:
+```bash
+# Generate a secret
+openssl rand -base64 32
+
+# Add to .env.local
+NEXTAUTH_SECRET=<your-generated-secret>
+NEXTAUTH_URL=http://localhost:3000
+```
+
+5. Seed the database:
+```bash
+npx tsx lib/seed-postgres.ts
+```
+
+6. Run the development server:
 ```bash
 npm run dev
 ```
 
-5. Open [http://localhost:3000](http://localhost:3000) in your browser
+7. Open [http://localhost:3000](http://localhost:3000) and sign in!
 
 ## Project Structure
 

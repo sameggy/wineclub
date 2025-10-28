@@ -1,27 +1,26 @@
 import { NextResponse } from 'next/server';
-import db, { initDatabase } from '@/lib/db';
-import { Event } from '@/lib/types';
-
-// Initialize database on first request
-initDatabase();
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
+import { sql } from '@vercel/postgres';
 
 export async function GET(request: Request) {
   try {
-    const { searchParams } = new URL(request.url);
-    const memberId = searchParams.get('memberId');
+    const session = await getServerSession(authOptions);
+    const memberId = session?.user?.id;
 
     // Get all events
-    const events = db.prepare(`
+    const eventsResult = await sql`
       SELECT * FROM events ORDER BY date ASC
-    `).all() as Event[];
+    `;
+    const events = eventsResult.rows;
 
-    // If memberId is provided, check which events they're registered for
+    // If user is logged in, check which events they're registered for
     if (memberId) {
-      const registrations = db.prepare(`
-        SELECT event_id FROM event_registrations WHERE member_id = ?
-      `).all(memberId) as { event_id: string }[];
+      const registrations = await sql`
+        SELECT event_id FROM event_registrations WHERE member_id = ${memberId}
+      `;
 
-      const registeredEventIds = new Set(registrations.map(r => r.event_id));
+      const registeredEventIds = new Set(registrations.rows.map(r => r.event_id));
 
       const eventsWithRegistration = events.map(event => ({
         ...event,

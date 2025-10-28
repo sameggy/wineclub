@@ -1,28 +1,28 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useSession, signOut } from 'next-auth/react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { EventWithWines } from '@/lib/types';
 
 export default function Dashboard() {
+  const { data: session, status } = useSession();
+  const router = useRouter();
   const [events, setEvents] = useState<EventWithWines[]>([]);
   const [loading, setLoading] = useState(true);
-  const [currentMemberId] = useState('john@wineclub.com'); // Simplified: using email as ID
 
   useEffect(() => {
-    fetchEvents();
-  }, []);
+    if (status === 'unauthenticated') {
+      router.push('/auth/signin');
+    } else if (status === 'authenticated') {
+      fetchEvents();
+    }
+  }, [status, router]);
 
   const fetchEvents = async () => {
     try {
-      // First get the member
-      const memberRes = await fetch(`/api/members?email=${currentMemberId}`);
-      const member = await memberRes.json();
-
-      const memberId = member?.id || '';
-
-      // Fetch events
-      const res = await fetch(`/api/events?memberId=${memberId}`);
+      const res = await fetch('/api/events');
       const data = await res.json();
       setEvents(data);
     } catch (error) {
@@ -32,11 +32,7 @@ export default function Dashboard() {
     }
   };
 
-  const now = new Date();
-  const upcomingEvents = events.filter(e => new Date(e.date) >= now);
-  const pastEvents = events.filter(e => new Date(e.date) < now);
-
-  if (loading) {
+  if (status === 'loading' || loading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-purple-50 to-pink-50 flex items-center justify-center">
         <div className="text-xl text-gray-600">Loading...</div>
@@ -44,13 +40,37 @@ export default function Dashboard() {
     );
   }
 
+  if (!session) {
+    return null;
+  }
+
+  const now = new Date();
+  const upcomingEvents = events.filter(e => new Date(e.date) >= now);
+  const pastEvents = events.filter(e => new Date(e.date) < now);
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-50 to-pink-50">
       {/* Header */}
       <header className="bg-white shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <h1 className="text-3xl font-bold text-gray-900">Wine Tasting Club</h1>
-          <p className="mt-1 text-sm text-gray-500">Explore and experience wines from around the world</p>
+          <div className="flex justify-between items-center">
+            <div>
+              <h1 className="text-3xl font-bold text-gray-900">Wine Tasting Club</h1>
+              <p className="mt-1 text-sm text-gray-500">Explore and experience wines from around the world</p>
+            </div>
+            <div className="flex items-center gap-4">
+              <div className="text-right">
+                <p className="text-sm font-medium text-gray-900">{session.user?.name}</p>
+                <p className="text-xs text-gray-500">{session.user?.email}</p>
+              </div>
+              <button
+                onClick={() => signOut({ callbackUrl: '/auth/signin' })}
+                className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 text-sm font-medium"
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
         </div>
       </header>
 

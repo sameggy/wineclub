@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import db from '@/lib/db';
-import { Event, Wine } from '@/lib/types';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
+import { sql } from '@vercel/postgres';
 
 export async function GET(
   request: Request,
@@ -8,26 +9,28 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const { searchParams } = new URL(request.url);
-    const memberId = searchParams.get('memberId');
+    const session = await getServerSession(authOptions);
+    const memberId = session?.user?.id;
 
     // Get event details
-    const event = db.prepare('SELECT * FROM events WHERE id = ?').get(id) as Event | undefined;
+    const eventResult = await sql`SELECT * FROM events WHERE id = ${id}`;
+    const event = eventResult.rows[0];
 
     if (!event) {
       return NextResponse.json({ error: 'Event not found' }, { status: 404 });
     }
 
     // Get wines for this event
-    const wines = db.prepare('SELECT * FROM wines WHERE event_id = ?').all(id) as Wine[];
+    const winesResult = await sql`SELECT * FROM wines WHERE event_id = ${id}`;
+    const wines = winesResult.rows;
 
-    // If memberId is provided, check if they're registered
+    // If user is logged in, check if they're registered
     let registered = false;
     if (memberId) {
-      const registration = db.prepare(`
-        SELECT * FROM event_registrations WHERE member_id = ? AND event_id = ?
-      `).get(memberId, id);
-      registered = !!registration;
+      const registrationResult = await sql`
+        SELECT * FROM event_registrations WHERE member_id = ${memberId} AND event_id = ${id}
+      `;
+      registered = registrationResult.rows.length > 0;
     }
 
     return NextResponse.json({

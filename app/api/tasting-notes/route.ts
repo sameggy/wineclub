@@ -1,22 +1,29 @@
 import { NextResponse } from 'next/server';
-import db, { generateId } from '@/lib/db';
-import { TastingNote } from '@/lib/types';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
+import { sql } from '@vercel/postgres';
+import { generateId } from '@/lib/db-postgres';
 
 export async function GET(request: Request) {
   try {
-    const { searchParams } = new URL(request.url);
-    const memberId = searchParams.get('memberId');
-    const wineId = searchParams.get('wineId');
-
-    if (!memberId || !wineId) {
-      return NextResponse.json({ error: 'Member ID and Wine ID are required' }, { status: 400 });
+    const session = await getServerSession(authOptions);
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const note = db.prepare(`
-      SELECT * FROM tasting_notes WHERE member_id = ? AND wine_id = ?
-    `).get(memberId, wineId) as TastingNote | undefined;
+    const { searchParams } = new URL(request.url);
+    const wineId = searchParams.get('wineId');
+    const memberId = session.user.id;
 
-    return NextResponse.json(note || null);
+    if (!wineId) {
+      return NextResponse.json({ error: 'Wine ID is required' }, { status: 400 });
+    }
+
+    const result = await sql`
+      SELECT * FROM tasting_notes WHERE member_id = ${memberId} AND wine_id = ${wineId}
+    `;
+
+    return NextResponse.json(result.rows[0] || null);
   } catch (error) {
     console.error('Error fetching tasting note:', error);
     return NextResponse.json({ error: 'Failed to fetch tasting note' }, { status: 500 });
@@ -25,46 +32,52 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { memberId, wineId, notes, rating } = await request.json();
+    const session = await getServerSession(authOptions);
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
 
-    if (!memberId || !wineId || !notes) {
+    const { wineId, notes, rating } = await request.json();
+    const memberId = session.user.id;
+
+    if (!wineId || !notes) {
       return NextResponse.json(
-        { error: 'Member ID, Wine ID, and notes are required' },
+        { error: 'Wine ID and notes are required' },
         { status: 400 }
       );
     }
 
     // Check if note already exists
-    const existing = db.prepare(`
-      SELECT * FROM tasting_notes WHERE member_id = ? AND wine_id = ?
-    `).get(memberId, wineId) as TastingNote | undefined;
+    const existing = await sql`
+      SELECT * FROM tasting_notes WHERE member_id = ${memberId} AND wine_id = ${wineId}
+    `;
 
-    if (existing) {
+    if (existing.rows.length > 0) {
       // Update existing note
-      db.prepare(`
+      await sql`
         UPDATE tasting_notes
-        SET notes = ?, rating = ?, updated_at = CURRENT_TIMESTAMP
-        WHERE member_id = ? AND wine_id = ?
-      `).run(notes, rating || null, memberId, wineId);
+        SET notes = ${notes}, rating = ${rating || null}, updated_at = CURRENT_TIMESTAMP
+        WHERE member_id = ${memberId} AND wine_id = ${wineId}
+      `;
 
-      const updated = db.prepare(`
-        SELECT * FROM tasting_notes WHERE member_id = ? AND wine_id = ?
-      `).get(memberId, wineId) as TastingNote;
+      const updated = await sql`
+        SELECT * FROM tasting_notes WHERE member_id = ${memberId} AND wine_id = ${wineId}
+      `;
 
-      return NextResponse.json(updated);
+      return NextResponse.json(updated.rows[0]);
     } else {
       // Create new note
       const noteId = generateId();
-      db.prepare(`
+      await sql`
         INSERT INTO tasting_notes (id, member_id, wine_id, notes, rating)
-        VALUES (?, ?, ?, ?, ?)
-      `).run(noteId, memberId, wineId, notes, rating || null);
+        VALUES (${noteId}, ${memberId}, ${wineId}, ${notes}, ${rating || null})
+      `;
 
-      const created = db.prepare(`
-        SELECT * FROM tasting_notes WHERE id = ?
-      `).get(noteId) as TastingNote;
+      const created = await sql`
+        SELECT * FROM tasting_notes WHERE id = ${noteId}
+      `;
 
-      return NextResponse.json(created);
+      return NextResponse.json(created.rows[0]);
     }
   } catch (error) {
     console.error('Error saving tasting note:', error);
